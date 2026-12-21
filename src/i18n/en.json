@@ -212,6 +212,7 @@
     "limitBatch": "Cannot add more files (limit of 50)",
     "formatRejected": "Unsupported format. Accepted: PDF, PNG, JPG, JPEG and WebP.",
     "fileTooLarge": "File exceeds the 200 MB limit",
+    "imageDimensionsTooLarge": "This image exceeds 64 megapixels or 16,384 pixels on one side. Resize it and try again.",
     "pdfProtected": "The PDF is password-protected and cannot be processed without unlocking it first",
     "pdfDamaged": "The PDF appears to be damaged or unreadable",
     "imageInvalid": "Invalid image",

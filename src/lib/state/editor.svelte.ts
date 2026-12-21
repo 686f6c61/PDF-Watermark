@@ -646,6 +646,8 @@ function toFileErrorCode(err: WatermarkError): FileErrorCode {
   switch (err.code) {
     case "PROTECTED_PDF":
       return "pdfProtected";
+    case "IMAGE_RASTER_TOO_LARGE":
+      return "imageDimensionsTooLarge";
     case "PARSE_ERROR":
       return "pdfDamaged";
     case "INVALID_FORMAT":
