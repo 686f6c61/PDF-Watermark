@@ -147,9 +147,6 @@ const ogImageUrl = `${SITE_URL}${lang === "es" ? "/og-image.png" : "/og-image-en
     )}
 
     {withLangRedirect && (
-      <!-- Script clasico bloqueante a proposito: evita el flash de contenido
-           en castellano antes de redirigir a /en/ (mismo comportamiento que
-           el inline original). -->
       <script is:inline src="/js/lang-redirect.js"></script>
     )}
   </head>
@@ -195,6 +192,15 @@ const ogImageUrl = `${SITE_URL}${lang === "es" ? "/og-image.png" : "/og-image-en
         align-items: center;
         gap: var(--space-3);
         flex-wrap: wrap;
+      }
+      @media (max-width: 420px) {
+        .page-header {
+          flex-wrap: wrap;
+          gap: var(--space-2);
+        }
+        .header-right {
+          min-width: 0;
+        }
       }
       .brand {
         font-family: var(--font-display);

@@ -1,5 +1,6 @@
 <script lang="ts">
   import { onDestroy } from "svelte";
+  import pdfWorkerUrl from "pdfjs-dist/build/pdf.worker.min.mjs?url";
   import { editor } from "../lib/state/editor.svelte";
   import { createPointerDrag, type PointerDragHandle } from "../lib/ui/pointer-drag";
   import type { FileItem, WatermarkConfig } from "../lib/watermark/types";
@@ -55,10 +56,8 @@
   async function loadPdfjs() {
     if (pdfjsModule) return pdfjsModule;
     const mod = await import("pdfjs-dist");
-    // Cache buster: si el archivo se sirvio mal alguna vez (MIME, CORP, etc.)
-    // y quedo cacheado por el navegador, este sufijo fuerza una URL nueva
-    // y por tanto un fetch fresco. Bumpear el numero al cambiar la version.
-    mod.GlobalWorkerOptions.workerSrc = "/pdf.worker.min.mjs?v=2";
+    // El worker se empaqueta desde la misma dependencia y su URL lleva hash.
+    mod.GlobalWorkerOptions.workerSrc = pdfWorkerUrl;
     pdfjsModule = mod;
     return mod;
   }

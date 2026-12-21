@@ -49,7 +49,7 @@ Una barra inferior fija muestra el recuento de archivos y el botón «Aplicar y 
 
 ### Requisitos previos
 
-- Node.js 20.3 o superior (mínimo que admite Astro 6; se recomienda Node 22, que es el que usa CI).
+- Node.js 26 (misma versión de CI y de la imagen de build).
 - npm 10 o superior.
 
 ### Instalación
@@ -86,7 +86,7 @@ npm run preview
 
 | Capa | Tecnología |
 |---|---|
-| Framework estático | Astro 6 (`output: "static"`) con i18n nativo (`/`, `/en/`) |
+| Framework estático | Astro 7 (`output: "static"`) con i18n nativo (`/`, `/en/`) |
 | Isla interactiva | Svelte 5 con runas (`$state`, `$derived`, `$effect`) |
 | Estilos | Tailwind CSS 4 |
 | Procesamiento de imágenes | Canvas API (`OffscreenCanvas` cuando está disponible) |
@@ -158,7 +158,6 @@ pdf-watermark/
 │   │   ├── lang-pref.js         # Guarda la preferencia de idioma según la ruta
 │   │   └── sw-register.js       # Registro del service worker (defer)
 │   ├── _headers                 # Cabeceras HTTP de seguridad (Cloudflare Pages)
-│   ├── pdf.worker.min.mjs       # Worker de pdfjs-dist servido desde el propio origen
 │   ├── sw.js                    # Service worker (offline: precache + cacheo en runtime)
 │   ├── manifest.webmanifest     # Manifiesto PWA
 │   └── *.png / favicon.ico      # Iconos, favicons y og-image

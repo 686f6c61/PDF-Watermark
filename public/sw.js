@@ -1,9 +1,9 @@
-// Service Worker de PDF Watermark — soporte offline real (v3).
+// Service Worker de PDF Watermark — soporte offline real (v4).
 //
 // La landing promete "una vez cargada la pagina, puedes desconectar
 // Internet". Esta version lo hace cierto:
 //
-// - PRECache: iconos, manifest, worker de pdf.js, las 4 rutas HTML y TODOS
+// - PRECache: iconos, manifest, las 4 rutas HTML y TODOS
 //   los assets hasheados del build (/_astro/*), inyectados por
 //   scripts/inject-precache.mjs tras `astro build`. Asi el offline funciona
 //   desde la primera visita: las islas de Astro se declaran como
@@ -36,7 +36,7 @@
 // procesa nunca pasan por el SW: se manipulan como Blobs en memoria del
 // navegador y se descargan al disco directamente.
 
-const CACHE_NAME = "pdf-watermark-v3";
+const CACHE_NAME = "pdf-watermark-v4";
 
 const PRECACHE_URLS = [
   "/manifest.webmanifest",
@@ -46,10 +46,6 @@ const PRECACHE_URLS = [
   "/apple-touch-icon.png",
   "/icon-192.png",
   "/icon-512.png",
-  // Worker de pdf.js: pesa ~1 MB pero es imprescindible para la vista
-  // previa de PDFs sin conexion. Estable entre builds (cache-bust ?v=N
-  // manual; el match con ignoreSearch lo encuentra igual).
-  "/pdf.worker.min.mjs",
   // Las 4 paginas estaticas: offline completo desde la primera visita.
   "/",
   "/privacidad/",
@@ -114,11 +110,10 @@ self.addEventListener("install", (event) => {
 self.addEventListener("activate", (event) => {
   event.waitUntil(
     (async () => {
-      // Borra TODOS los caches que no sean el actual (incluye versiones
-      // antiguas del SW con otra estrategia o con respuestas con Vary).
+      // Elimina versiones antiguas de esta app, no caches ajenos.
       const keys = await caches.keys();
       await Promise.all(
-        keys.filter((key) => key !== CACHE_NAME).map((key) => caches.delete(key))
+        keys.filter((key) => /^pdf-watermark-v\d+$/.test(key) && key !== CACHE_NAME).map((key) => caches.delete(key))
       );
       await self.clients.claim();
       await warmUpCurrentPages();

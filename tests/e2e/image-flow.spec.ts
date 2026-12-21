@@ -22,7 +22,7 @@ test("flujo de imagen: cargar, configurar y descargar PNG con marca", async ({ p
   await fileInput.setInputFiles(samplePng);
 
   // El editor aparece
-  await expect(page.getByLabel(/configuración de la marca de agua/i)).toBeVisible();
+  await expect(page.getByRole("complementary", { name: /configuración de la marca de agua/i })).toBeVisible();
 
   // Escribir el texto de la marca de agua
   await page.getByLabel(/texto de la marca de agua/i).fill("CONFIDENCIAL");

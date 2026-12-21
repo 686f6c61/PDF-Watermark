@@ -7,6 +7,15 @@ El versionado sigue [Semantic Versioning](https://semver.org/lang/es/).
 
 ---
 
+## [1.3.1] - 2026-12-21
+
+- Actualiza Astro, Svelte, PDF.js y el resto de la cadena de compilación a versiones actuales y Node 26.
+- Comprueba en cada build los scripts inline realmente emitidos antes de publicar, sin abrir la CSP.
+- Empaqueta el worker PDF.js desde la misma versión que el visor y verifica la vista previa sin conexión.
+- Evita el desbordamiento de la cabecera ES/EN a 320 px.
+- Limpia el error de una selección de archivos anterior cuando la siguiente es válida.
+- Añade una ruta de salud de Nginx y devuelve 404 en rutas inexistentes.
+
 ## [1.3.0] - 2026-07-18
 
 ### Added

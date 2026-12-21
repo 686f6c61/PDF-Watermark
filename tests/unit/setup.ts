@@ -46,18 +46,11 @@ if (typeof File !== "undefined" && typeof File.prototype.arrayBuffer !== "functi
   };
 }
 
-// jsdom no implementa URL.createObjectURL/revokeObjectURL. Devolvemos un string
-// estable y aceptamos la revocacion como no-op; los tests no consumen el blob.
-if (typeof URL.createObjectURL !== "function") {
-  let counter = 0;
-  URL.createObjectURL = (_blob: Blob): string => {
-    counter += 1;
-    return `blob:fake/${counter}`;
-  };
-}
-if (typeof URL.revokeObjectURL !== "function") {
-  URL.revokeObjectURL = (_url: string): void => {};
-}
+// The store tests do not dereference preview URLs. Vitest's JSDOM bridge
+// does not accept all JSDOM Blob versions; exercise real URLs in Playwright.
+let objectUrlCount = 0;
+URL.createObjectURL = () => `blob:fake/${++objectUrlCount}`;
+URL.revokeObjectURL = () => {};
 
 // jsdom no implementa PointerEvent. Como nuestros tests de drag necesitan
 // crear y despachar eventos de tipo pointer, lo aliasamos a MouseEvent con
