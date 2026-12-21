@@ -163,6 +163,7 @@
     "sampleColor": "Tomar color del original",
     "sampleTarget": "Cuentagotas del documento original",
     "sampleInstructions": "Pulsa sobre la página o imagen, o mueve el cursor con las flechas y confirma con Intro. Esc cancela.",
+    "sampleCandidate": "Color bajo el cursor:",
     "sampleSelected": "Color seleccionado:",
     "sampleTransparent": "El píxel es transparente. Prueba otro punto.",
     "sampleOutside": "Ese punto está fuera del documento. Prueba dentro de la página o imagen.",

@@ -163,6 +163,7 @@
     "sampleColor": "Pick color from original",
     "sampleTarget": "Eyedropper for the original document",
     "sampleInstructions": "Tap the page or image, or use the arrow keys to move and Enter to choose. Esc cancels.",
+    "sampleCandidate": "Color under cursor:",
     "sampleSelected": "Selected color:",
     "sampleTransparent": "This pixel is transparent. Try another point.",
     "sampleOutside": "That point is outside the document. Try inside the page or image.",

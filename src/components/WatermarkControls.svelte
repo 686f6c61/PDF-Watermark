@@ -741,9 +741,9 @@
           }}
           onblur={() => { if (hexDraft !== null) setColorHex(hexDraft); }}
           onkeydown={onHexKey} />
-      {#if hexInvalid}
-        <p id="wm-color-hex-error" class="field-error" role="status">{t("controls.colorHexInvalid", lang)}</p>
-      {/if}
+        {#if hexInvalid}
+          <p id="wm-color-hex-error" class="field-error" role="status">{t("controls.colorHexInvalid", lang)}</p>
+        {/if}
       </div>
     </fieldset>
   {/if}

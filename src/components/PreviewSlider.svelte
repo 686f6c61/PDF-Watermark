@@ -6,6 +6,7 @@
   import { createPointerDrag, type PointerDragHandle } from "../lib/ui/pointer-drag";
   import type { FileItem, WatermarkConfig } from "../lib/watermark/types";
   import { applyTextVariables } from "../lib/watermark/text-variables";
+  import { fitPreviewScale } from "../lib/watermark/raster-limits";
   import { shouldRenderWatermark } from "../lib/watermark/preview-decision";
   import { t, type Lang } from "../i18n/t";
 
@@ -49,7 +50,7 @@
     samplePoint = point;
     const painted = sampleBox();
     const area = sampleTarget?.getBoundingClientRect();
-    if (!painted || !area) return;
+    if (!painted || !area?.width || !area.height) return;
     sampleMarker = {
       x: (painted.left - area.left + point.x * painted.width) / area.width * 100,
       y: (painted.top - area.top + point.y * painted.height) / area.height * 100,
@@ -77,25 +78,25 @@
     samplingButton?.focus({ preventScroll: true });
   }
 
-  function applySample(point: Point) {
+  function readSample(point: Point): string | null | undefined {
     if (!sampling || !canSample || !originalCanvas) return;
     try {
       const px = bitmapPixel(point, originalCanvas.width, originalCanvas.height);
       const pixel = originalCanvas.getContext("2d")?.getImageData(px.x, px.y, 1, 1).data;
-      if (!pixel) {
-        sampleStatus = t("preview.sampleUnavailable", lang);
-        return;
-      }
-      const color = rgbaOnWhite(pixel[0]!, pixel[1]!, pixel[2]!, pixel[3]!);
-      if (!color) {
-        sampleStatus = t("preview.sampleTransparent", lang);
-        return;
-      }
-      editor.updateConfig({ color });
-      void stopSampler(t("preview.sampleSelected", lang) + " " + color);
+      return pixel ? rgbaOnWhite(pixel[0]!, pixel[1]!, pixel[2]!, pixel[3]!) : undefined;
     } catch {
-      sampleStatus = t("preview.sampleUnavailable", lang);
+      return undefined;
     }
+  }
+
+  function applySample(point: Point) {
+    const color = readSample(point);
+    if (!color) {
+      sampleStatus = t(color === null ? "preview.sampleTransparent" : "preview.sampleUnavailable", lang);
+      return;
+    }
+    editor.updateConfig({ color });
+    void stopSampler(t("preview.sampleSelected", lang) + " " + color);
   }
 
   function onSampleClick(event: MouseEvent) {
@@ -135,7 +136,14 @@
     else if (event.key === "ArrowDown") y += step;
     else return;
     event.preventDefault();
-    showPoint({ x: Math.max(0, Math.min(1, x)), y: Math.max(0, Math.min(1, y)) });
+    const point = { x: Math.max(0, Math.min(1, x)), y: Math.max(0, Math.min(1, y)) };
+    showPoint(point);
+    const color = readSample(point);
+    if (color) {
+      sampleStatus = `${t("preview.sampleCandidate", lang)} ${color}`;
+    } else {
+      sampleStatus = t(color === null ? "preview.sampleTransparent" : "preview.sampleUnavailable", lang);
+    }
   }
 
   // Invalidate before any async render of the next page/file.
@@ -195,10 +203,10 @@
     if (token !== renderToken) return;
     const w = img.naturalWidth;
     const h = img.naturalHeight;
-    const maxWidth = 600;
-    const scale = w > maxWidth ? maxWidth / w : 1;
-    const cw = Math.round(w * scale);
-    const ch = Math.round(h * scale);
+    const scale = fitPreviewScale(w, h, Math.min(1, 960 / w));
+    if (!scale) throw new Error(t("preview.previewError", lang));
+    const cw = Math.max(1, Math.floor(w * scale));
+    const ch = Math.max(1, Math.floor(h * scale));
     [originalCanvas, watermarkedCanvas].forEach((cv) => {
       cv.width = cw;
       cv.height = ch;
@@ -206,9 +214,9 @@
     const ctxOriginal = originalCanvas.getContext("2d")!;
     ctxOriginal.drawImage(img, 0, 0, cw, ch);
 
-    const { applyWatermarkToImage } = await import("../lib/watermark/image");
+    const { renderWatermarkedImagePreview } = await import("../lib/watermark/image");
     if (token !== renderToken) return;
-    const blob = await applyWatermarkToImage(file.file, effectiveConfig());
+    const blob = await renderWatermarkedImagePreview(file.file, effectiveConfig());
     const wmImg = new Image();
     const wmUrl = URL.createObjectURL(blob);
     try {
@@ -225,7 +233,7 @@
     }
   }
 
-  async function renderPdfPreview(token: number) {
+  async function renderPdfPreview(token: number, requestedPage: number) {
     if (!originalCanvas || !watermarkedCanvas) return;
     const pdfjs = await loadPdfjs();
     if (token !== renderToken) return;
@@ -241,12 +249,16 @@
     try {
       const originalDoc = await originalTask.promise;
       if (token !== renderToken) return;
-      const page = await originalDoc.getPage(currentPage);
-      const viewport = page.getViewport({ scale: 1.4 });
-      originalCanvas.width = viewport.width;
-      originalCanvas.height = viewport.height;
-      watermarkedCanvas.width = viewport.width;
-      watermarkedCanvas.height = viewport.height;
+      const page = await originalDoc.getPage(requestedPage);
+      if (token !== renderToken) return;
+      const base = page.getViewport({ scale: 1 });
+      const scale = fitPreviewScale(base.width, base.height, 1.4);
+      if (!scale) throw new Error(t("preview.previewError", lang));
+      const viewport = page.getViewport({ scale });
+      originalCanvas.width = Math.max(1, Math.floor(viewport.width));
+      originalCanvas.height = Math.max(1, Math.floor(viewport.height));
+      watermarkedCanvas.width = originalCanvas.width;
+      watermarkedCanvas.height = originalCanvas.height;
       await page.render({
         canvasContext: originalCanvas.getContext("2d")!,
         canvas: originalCanvas,
@@ -254,13 +266,13 @@
       }).promise;
       if (token !== renderToken) return;
 
-      if (!shouldRenderWatermark(file, currentPage)) {
+      if (!shouldRenderWatermark(file, requestedPage)) {
         paintSkippedNotice(watermarkedCanvas, originalCanvas);
         return;
       }
 
       const { applyWatermarkToPdf } = await import("../lib/watermark/pdf");
-      const wmBlob = await applyWatermarkToPdf(file.file, effectiveConfig(), [currentPage]);
+      const wmBlob = await applyWatermarkToPdf(file.file, effectiveConfig(), [requestedPage]);
       if (token !== renderToken) return;
       const wmBuffer = await wmBlob.arrayBuffer();
       wmTask = pdfjs.getDocument({
@@ -268,10 +280,14 @@
         isEvalSupported: false,
       });
       const wmDoc = await wmTask.promise;
-      const wmPage = await wmDoc.getPage(currentPage);
-      const wmViewport = wmPage.getViewport({ scale: 1.4 });
-      watermarkedCanvas.width = wmViewport.width;
-      watermarkedCanvas.height = wmViewport.height;
+      const wmPage = await wmDoc.getPage(requestedPage);
+      if (token !== renderToken) return;
+      const wmBase = wmPage.getViewport({ scale: 1 });
+      const wmScale = fitPreviewScale(wmBase.width, wmBase.height, scale);
+      if (!wmScale) throw new Error(t("preview.previewError", lang));
+      const wmViewport = wmPage.getViewport({ scale: wmScale });
+      watermarkedCanvas.width = Math.max(1, Math.floor(wmViewport.width));
+      watermarkedCanvas.height = Math.max(1, Math.floor(wmViewport.height));
       await wmPage.render({
         canvasContext: watermarkedCanvas.getContext("2d")!,
         canvas: watermarkedCanvas,
@@ -312,15 +328,27 @@
   }
 
   let renderTimer: ReturnType<typeof setTimeout> | null = null;
+  let rendering = false;
+  let queued = false;
+  let destroyed = false;
 
   function scheduleRender() {
     if (renderTimer) clearTimeout(renderTimer);
     renderTimer = setTimeout(() => {
-      void doRender(sourceKey);
+      renderTimer = null;
+      if (rendering) {
+        queued = true;
+        return;
+      }
+      void doRender();
     }, 150);
   }
 
-  async function doRender(requestedSource: string) {
+  async function doRender() {
+    if (destroyed) return;
+    rendering = true;
+    const requestedSource = sourceKey;
+    const requestedPage = currentPage;
     renderedSource = "";
     isReady = false;
     errorMessage = null;
@@ -328,7 +356,7 @@
     const myToken = renderToken;
     try {
       if (isPdf) {
-        await renderPdfPreview(myToken);
+        await renderPdfPreview(myToken, requestedPage);
       } else {
         await renderImagePreview(myToken);
       }
@@ -339,6 +367,12 @@
     } catch (err) {
       if (myToken === renderToken) {
         errorMessage = err instanceof Error ? err.message : t("preview.previewError", lang);
+      }
+    } finally {
+      rendering = false;
+      if (queued) {
+        queued = false;
+        void doRender();
       }
     }
   }
@@ -462,6 +496,7 @@
     watermarkDragHandle?.dispose();
     watermarkDragHandle = null;
     if (renderTimer) clearTimeout(renderTimer);
+    destroyed = true;
     renderToken += 1;
   });
 
@@ -482,6 +517,8 @@
     editor.setPreviewPage(file.id, currentPage + 1);
   }
 </script>
+
+<svelte:window onresize={() => { if (sampling) showPoint(samplePoint); }} />
 
 <section class="preview" aria-label={t("preview.ariaLabel", lang)}>
   {#if isPdf && totalPages > 1}
@@ -516,45 +553,45 @@
     </div>
 
     {#if !sampling}
-    <span class="tag tag-left">{t("preview.tagOriginal", lang)}</span>
-    <span class="tag tag-right">{t("preview.tagWatermarked", lang)}</span>
+      <span class="tag tag-left">{t("preview.tagOriginal", lang)}</span>
+      <span class="tag tag-right">{t("preview.tagWatermarked", lang)}</span>
 
-    <button
-      class="divider"
-      type="button"
-      style:left={`${dividerPercent}%`}
-      role="slider"
-      aria-label={t("preview.dividerAria", lang)}
-      aria-valuemin="0"
-      aria-valuemax="100"
-      aria-valuenow={Math.round(dividerPercent)}
-      onpointerdown={startDrag}
-      onkeydown={onDividerKey}
-      tabindex="0"
-    >
-      <span class="handle" aria-hidden="true"></span>
-    </button>
-
-    {#if isSingleCenter}
       <button
-        class="watermark-handle"
+        class="divider"
         type="button"
-        style:left={`${markPercent.x}%`}
-        style:top={`${markPercent.y}%`}
-        aria-label={t("preview.dragHandleAria", lang)}
-        onpointerdown={startWatermarkDrag}
-        onkeydown={onWatermarkKey}
+        style:left={`${dividerPercent}%`}
+        role="slider"
+        aria-label={t("preview.dividerAria", lang)}
+        aria-valuemin="0"
+        aria-valuemax="100"
+        aria-valuenow={Math.round(dividerPercent)}
+        onpointerdown={startDrag}
+        onkeydown={onDividerKey}
+        tabindex="0"
       >
-        <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
-          <polyline points="5 9 2 12 5 15" />
-          <polyline points="9 5 12 2 15 5" />
-          <polyline points="15 19 12 22 9 19" />
-          <polyline points="19 9 22 12 19 15" />
-          <line x1="2" y1="12" x2="22" y2="12" />
-          <line x1="12" y1="2" x2="12" y2="22" />
-        </svg>
+        <span class="handle" aria-hidden="true"></span>
       </button>
-    {/if}
+
+      {#if isSingleCenter}
+        <button
+          class="watermark-handle"
+          type="button"
+          style:left={`${markPercent.x}%`}
+          style:top={`${markPercent.y}%`}
+          aria-label={t("preview.dragHandleAria", lang)}
+          onpointerdown={startWatermarkDrag}
+          onkeydown={onWatermarkKey}
+        >
+          <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+            <polyline points="5 9 2 12 5 15" />
+            <polyline points="9 5 12 2 15 5" />
+            <polyline points="15 19 12 22 9 19" />
+            <polyline points="19 9 22 12 19 15" />
+            <line x1="2" y1="12" x2="22" y2="12" />
+            <line x1="12" y1="2" x2="12" y2="22" />
+          </svg>
+        </button>
+      {/if}
 
     {:else}
       <button type="button" class="sample-target" aria-label={t("preview.sampleTarget", lang)}
