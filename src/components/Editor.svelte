@@ -275,6 +275,11 @@
   }
 
   @media (max-width: 639px) {
+    .hero h1 {
+      font-size: clamp(2rem, 8vw, 3.5rem);
+      max-width: min(100%, 18ch);
+      overflow-wrap: anywhere;
+    }
     .editor {
       padding: var(--space-3);
     }

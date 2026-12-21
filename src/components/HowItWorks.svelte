@@ -212,7 +212,7 @@
     /* 3x2 en escritorio (la seccion mide ~860px utiles), 2 columnas en
        tablet y 1 en movil: con auto-fit y 260px de minimo las seis
        tarjetas siempre rellenan filas completas, sin huecos huerfanos. */
-    grid-template-columns: repeat(auto-fit, minmax(260px, 1fr));
+    grid-template-columns: repeat(auto-fit, minmax(min(100%, 260px), 1fr));
     gap: var(--space-3);
   }
   .promises li {

@@ -18,7 +18,14 @@ for (const [lang, path, privacyPath] of [["es", "/", "/privacidad/"], ["en", "/e
       await expect(page.locator("html")).toHaveAttribute("lang", lang);
       await expect(page.getByRole("heading", { level: 1 })).toBeVisible();
       await expect.poll(() => page.locator("astro-island[ssr]").count()).toBe(0);
-      expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBe(320);
+      const layout = await page.evaluate(() => ({
+        width: document.documentElement.scrollWidth,
+        overflowing: [...document.querySelectorAll("body *")]
+          .filter((element) => element.getBoundingClientRect().right > window.innerWidth + 1)
+          .slice(0, 10)
+          .map((element) => `${element.tagName.toLowerCase()}.${element.getAttribute("class") ?? ""}`),
+      }));
+      expect(layout.width, `Desbordamiento en ${route}: ${layout.overflowing.join(", ")}`).toBe(320);
     }
     expect(errors).toEqual([]);
   });
