@@ -59,6 +59,9 @@ test("cuentagotas táctil offline, transparencia, HEX y descarga PNG", async ({ 
     await hex.press("Enter");
     await expect(hex).toHaveValue("#FF6600");
     await page.getByLabel("Texto de la marca de agua").fill("COLOR");
+    await page.getByRole("button", { name: "Centrado", exact: true }).click();
+    await page.locator("#wm-opacity").fill("1");
+    await page.getByRole("button", { name: "Reset 0°", exact: true }).click();
     const downloading = page.waitForEvent("download");
     await page.getByRole("button", { name: /aplicar y descargar/i }).click();
     const bytesOut = await readFile((await (await downloading).path())!);
@@ -84,15 +87,18 @@ test("cuentagotas táctil offline, transparencia, HEX y descarga PNG", async ({ 
 
 test("muestrea el PDF con teclado y no aplica una página anterior", async ({ page }) => {
   const doc = await PDFDocument.create();
-  for (const color of [rgb(1, 0, 0), rgb(0, 0, 1)]) {
-    doc.addPage([500, 240]).drawRectangle({ x: 0, y: 0, width: 500, height: 240, color });
-  }
+  doc.addPage([1700, 816]).drawRectangle({ x: 0, y: 0, width: 1700, height: 816, color: rgb(1, 0, 0) });
+  doc.addPage([500, 240]).drawRectangle({ x: 0, y: 0, width: 500, height: 240, color: rgb(0, 0, 1) });
   await openSpanish(page);
   await page.locator('input[type="file"]').first().setInputFiles({
     name: "pages.pdf", mimeType: "application/pdf", buffer: Buffer.from(await doc.save()),
   });
   await sampler(page).click();
   await expect(sampleTarget(page)).toBeFocused();
+  expect(await page.locator(".original canvas").evaluate((canvas: HTMLCanvasElement) => canvas.width)).toBe(1600);
+  const targetSize = (await sampleTarget(page).boundingBox())!;
+  await sampleTarget(page).click({ position: { x: targetSize.width / 2, y: 2 } });
+  await expect(page.getByText("Ese punto está fuera del documento.", { exact: false })).toBeVisible();
   await sampleTarget(page).press("Escape");
   await expect(sampler(page)).toBeFocused();
   await sampler(page).click();
