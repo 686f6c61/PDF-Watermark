@@ -82,6 +82,8 @@
     "confirmRemoveAll": "Remove all files from the list? This action cannot be undone."
   },
   "controls": {
+    "colorHex": "HEX color",
+    "colorHexInvalid": "Enter 3 or 6 hex digits (for example #F60 or #FF6600). The last valid color is kept.",
     "ariaLabel": "Watermark configuration",
     "title": "Configuration",
     "modeText": "Text",
@@ -158,6 +160,13 @@
     "delete": "Delete"
   },
   "preview": {
+    "sampleColor": "Pick color from original",
+    "sampleTarget": "Eyedropper for the original document",
+    "sampleInstructions": "Tap the page or image, or use the arrow keys to move and Enter to choose. Esc cancels.",
+    "sampleSelected": "Selected color:",
+    "sampleTransparent": "This pixel is transparent. Try another point.",
+    "sampleOutside": "That point is outside the document. Try inside the page or image.",
+    "sampleUnavailable": "Unable to read the color right now.",
     "ariaLabel": "Active file preview",
     "tagOriginal": "Original",
     "tagWatermarked": "Watermarked",

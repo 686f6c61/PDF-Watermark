@@ -3,11 +3,20 @@
   import { isWinAnsiEncodable, validateConfig } from "../lib/state/validation";
   import { deletePreset, listPresets, savePreset, type SavedPreset } from "../lib/presets";
   import { LIMITS, type FontFamily, type Pattern } from "../lib/watermark/types";
+  import { normalizeHex } from "../lib/ui/color-sampling";
   import { downloadBatchTemplate } from "../lib/batch-template";
   import { t, type Lang } from "../i18n/t";
 
   type Props = { lang?: Lang };
   const { lang = "es" }: Props = $props();
+
+  let hexDraft = $state<string | null>(null);
+  let hexInvalid = $state(false);
+  $effect(() => {
+    void editor.config.color;
+    hexDraft = null;
+    hexInvalid = false;
+  });
 
   const COLOR_PRESETS = ["#000000", "#FFFFFF", "#FF0000"] as const;
   const FONT_FAMILIES: Array<{ value: FontFamily; key: string }> = [
@@ -133,10 +142,29 @@
     editor.updateConfig({ density: Number((event.target as HTMLInputElement).value) });
   }
   function setColor(event: Event) {
-    editor.updateConfig({ color: (event.target as HTMLInputElement).value });
+    setColorHex((event.target as HTMLInputElement).value);
   }
   function setColorHex(value: string) {
-    editor.updateConfig({ color: value });
+    const color = normalizeHex(value);
+    if (!color) {
+      hexInvalid = true;
+      return;
+    }
+    resetHex();
+    editor.updateConfig({ color });
+  }
+  function resetHex() {
+    hexDraft = null;
+    hexInvalid = false;
+  }
+  function onHexKey(event: KeyboardEvent) {
+    if (event.key === "Escape") {
+      event.preventDefault();
+      resetHex();
+    } else if (event.key === "Enter") {
+      event.preventDefault();
+      if (hexDraft !== null) setColorHex(hexDraft);
+    }
   }
   function setPattern(value: Pattern) {
     editor.updateConfig({ pattern: value });
@@ -699,7 +727,23 @@
             disabled={editor.isProcessing}
           ></button>
         {/each}
-        <span class="hex value">{editor.config.color.toUpperCase()}</span>
+      </div>
+      <div class="hex-field">
+        <label for="wm-color-hex">{t("controls.colorHex", lang)}</label>
+        <input id="wm-color-hex" type="text" class:invalid={hexInvalid}
+          value={hexDraft ?? editor.config.color.toUpperCase()} maxlength="12"
+          spellcheck={false} autocapitalize="off" autocomplete="off"
+          aria-invalid={hexInvalid} aria-describedby={hexInvalid ? "wm-color-hex-error" : undefined}
+          disabled={editor.isProcessing}
+          oninput={(event) => {
+            hexDraft = event.currentTarget.value;
+            hexInvalid = false;
+          }}
+          onblur={() => { if (hexDraft !== null) setColorHex(hexDraft); }}
+          onkeydown={onHexKey} />
+      {#if hexInvalid}
+        <p id="wm-color-hex-error" class="field-error" role="status">{t("controls.colorHexInvalid", lang)}</p>
+      {/if}
       </div>
     </fieldset>
   {/if}
@@ -1033,9 +1077,9 @@
     padding: 0;
     border-radius: var(--radius-sm);
   }
-  .hex {
-    margin-left: auto;
-  }
+  .hex-field { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-2); }
+  #wm-color-hex { width: 9ch; min-height: 36px; font-family: var(--font-mono); }
+  .field-error { flex-basis: 100%; margin: 0; color: var(--danger-text); font-size: var(--text-small); }
   .counter {
     align-self: flex-end;
     font-family: var(--font-mono);

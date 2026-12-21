@@ -82,6 +82,8 @@
     "confirmRemoveAll": "¿Quitar todos los archivos de la lista? Esta acción no se puede deshacer."
   },
   "controls": {
+    "colorHex": "Color HEX",
+    "colorHexInvalid": "Introduce 3 o 6 dígitos hexadecimales (por ejemplo, #F60 o #FF6600). Se mantiene el último color válido.",
     "ariaLabel": "Configuración de la marca de agua",
     "title": "Configuración",
     "modeText": "Texto",
@@ -158,6 +160,13 @@
     "delete": "Borrar"
   },
   "preview": {
+    "sampleColor": "Tomar color del original",
+    "sampleTarget": "Cuentagotas del documento original",
+    "sampleInstructions": "Pulsa sobre la página o imagen, o mueve el cursor con las flechas y confirma con Intro. Esc cancela.",
+    "sampleSelected": "Color seleccionado:",
+    "sampleTransparent": "El píxel es transparente. Prueba otro punto.",
+    "sampleOutside": "Ese punto está fuera del documento. Prueba dentro de la página o imagen.",
+    "sampleUnavailable": "No se puede leer el color en este momento.",
     "ariaLabel": "Vista previa del archivo activo",
     "tagOriginal": "Original",
     "tagWatermarked": "Con marca",
