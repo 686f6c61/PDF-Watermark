@@ -1,5 +1,7 @@
 import { defineConfig, devices } from "@playwright/test";
 
+const externalOrigin = process.env.PDF_WATERMARK_E2E_ORIGIN;
+
 export default defineConfig({
   testDir: "./tests/e2e",
   fullyParallel: false,
@@ -9,7 +11,7 @@ export default defineConfig({
   reporter: [["list"]],
   timeout: 60_000,
   use: {
-    baseURL: "http://localhost:4321",
+    baseURL: externalOrigin ?? "http://localhost:4377",
     trace: "retain-on-failure",
     screenshot: "only-on-failure",
   },
@@ -19,10 +21,10 @@ export default defineConfig({
       use: { ...devices["Desktop Chrome"] },
     },
   ],
-  webServer: {
-    command: "npm run preview",
-    url: "http://localhost:4321",
-    reuseExistingServer: !process.env.CI,
+  webServer: externalOrigin ? undefined : {
+    command: "npm run preview -- --port 4377 --ignore-lock",
+    url: "http://localhost:4377",
+    reuseExistingServer: false,
     stdout: "pipe",
     stderr: "pipe",
     timeout: 120_000,

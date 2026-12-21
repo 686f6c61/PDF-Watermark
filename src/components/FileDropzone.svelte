@@ -19,9 +19,7 @@
     const arr = Array.from(filesList);
     if (arr.length === 0) return;
     const result = await editor.addFiles(arr);
-    if (result.rejected.length > 0) {
-      errors = result.rejected.map((r) => `${r.file.name}: ${t("errors." + r.code, lang)}`);
-    }
+    errors = result.rejected.map((r) => `${r.file.name}: ${t("errors." + r.code, lang)}`);
   }
 
   function onDragOver(event: DragEvent) {

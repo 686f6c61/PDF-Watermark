@@ -12,32 +12,32 @@ jobs:
     name: Auditoría de dependencias
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
 
-      - name: Configurar Node.js 22
-        uses: actions/setup-node@v4
+      - name: Configurar Node.js 26
+        uses: actions/setup-node@v7
         with:
-          node-version: '22'
+          node-version: '26'
           cache: 'npm'
 
       - name: Instalar dependencias
         run: npm ci
 
       # Falla solo en vulnerabilidades high y critical.
-      # Las moderate están revisadas y justificadas en docs/security/dependencies-audit.md.
+      # No excluye dependencias de desarrollo: forman parte de la cadena de build.
       - name: Auditoría npm (high+critical)
-        run: npm audit --omit=dev --audit-level=high
+        run: npm audit --audit-level=high
 
   lint-and-test:
     name: Lint, tipos y tests unitarios
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
 
-      - name: Configurar Node.js 22
-        uses: actions/setup-node@v4
+      - name: Configurar Node.js 26
+        uses: actions/setup-node@v7
         with:
-          node-version: '22'
+          node-version: '26'
           cache: 'npm'
 
       - name: Instalar dependencias
@@ -53,16 +53,31 @@ jobs:
         run: npm run build
 
       - name: Guardar artefacto del build
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v7
         with:
           name: dist
           path: dist/
           retention-days: 1
 
-  # Tests E2E con Playwright eliminados del CI por decisión explícita.
-  # Razón: el runner gestionado a veces falla por cambios en navigator.language,
-  # imágenes de Ubuntu o detalles ajenos al código de la app. Los specs siguen
-  # disponibles en tests/e2e/ y pueden ejecutarse manualmente con:
-  #   npx playwright install chromium --with-deps
-  #   npm run build && npm run test:e2e
-  # antes de publicar releases.
+  container:
+    name: Imagen de producción y navegador
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with:
+          node-version: '26'
+          cache: npm
+      - run: npm ci
+      - run: npx playwright install --with-deps chromium
+      - name: Probar el mismo Nginx que se despliega
+        env:
+          PDF_WATERMARK_E2E_ORIGIN: http://127.0.0.1:8080
+        run: |
+          docker build -t pdf-watermark .
+          docker run -d --name pdf-watermark -p 127.0.0.1:8080:8080 pdf-watermark
+          trap 'docker logs pdf-watermark; docker rm -f pdf-watermark' EXIT
+          test "$(docker exec pdf-watermark id -u)" -eq 101
+          test "$(curl -fsS --retry 5 --retry-connrefused "$PDF_WATERMARK_E2E_ORIGIN/healthz")" = ok
+          test "$(curl -sS -o /dev/null -w '%{http_code}' "$PDF_WATERMARK_E2E_ORIGIN/not-a-page")" = 404
+          npm run test:e2e

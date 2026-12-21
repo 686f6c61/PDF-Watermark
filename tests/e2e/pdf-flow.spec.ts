@@ -30,3 +30,21 @@ test("flujo de PDF: cargar 3 paginas, deseleccionar una, descargar", async ({ pa
   const download = await downloadPromise;
   expect(download.suggestedFilename()).toMatch(/sample-3p-watermarked\.pdf$/i);
 });
+
+test("el worker PDF de la misma versión renderiza una vista previa incluso sin conexión", async ({ context, page }) => {
+  await page.addInitScript(() => {
+    localStorage.setItem("pdf-watermark-consent", "rejected");
+    localStorage.setItem("pdf-watermark-lang-pref", "es");
+  });
+  await page.goto("/");
+  await expect.poll(() => page.evaluate(() => Boolean(navigator.serviceWorker.controller))).toBe(true);
+  await context.setOffline(true);
+  await page.reload();
+  await expect.poll(() => page.locator("astro-island[ssr]").count()).toBe(0);
+  await page.locator('input[type="file"]').first().setInputFiles(samplePdf);
+  const original = page.locator(".original canvas");
+  await expect(original).toBeVisible();
+  await expect.poll(() => original.evaluate((canvas: HTMLCanvasElement) =>
+    canvas.getContext("2d")?.getImageData(0, 0, 1, 1).data[3],
+  )).toBe(255);
+});

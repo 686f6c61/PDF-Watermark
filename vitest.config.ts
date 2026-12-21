@@ -1,20 +1,8 @@
 import { defineConfig } from "vitest/config";
-import { createRequire } from "node:module";
-import { pathToFileURL } from "node:url";
-import { dirname, resolve as resolvePath } from "node:path";
-
-// El plugin de Svelte esta disponible de forma transitiva via @astrojs/svelte; lo
-// resolvemos por ruta absoluta para no requerir anadirlo como dependencia directa.
-const require = createRequire(import.meta.url);
-const astroSvelteRoot = dirname(require.resolve("@astrojs/svelte/package.json"));
-const sveltePluginEntry = resolvePath(
-  astroSvelteRoot,
-  "node_modules/@sveltejs/vite-plugin-svelte/src/index.js",
-);
-const { svelte } = await import(pathToFileURL(sveltePluginEntry).href);
+import { svelte } from "@sveltejs/vite-plugin-svelte";
 
 export default defineConfig({
-  plugins: [svelte({ hot: false })],
+  plugins: [svelte()],
   test: {
     environment: "jsdom",
     globals: true,

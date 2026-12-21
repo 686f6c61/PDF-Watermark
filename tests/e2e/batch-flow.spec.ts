@@ -19,7 +19,7 @@ test("flujo de lote: 2 imagenes y 1 PDF descargan como ZIP", async ({ page }) =>
     join(fixturesDir, "sample-3p.pdf"),
   ]);
 
-  await expect(page.getByLabel(/configuración de la marca de agua/i)).toBeVisible({ timeout: 15000 });
+  await expect(page.getByRole("complementary", { name: /configuración de la marca de agua/i })).toBeVisible({ timeout: 15000 });
 
   await page.getByLabel(/texto de la marca de agua/i).fill("LOTE");
 
