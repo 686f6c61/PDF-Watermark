@@ -56,6 +56,7 @@ export type FileErrorCode =
   | "limitBatch"
   | "formatRejected"
   | "fileTooLarge"
+  | "imageDimensionsTooLarge"
   | "pdfProtected"
   | "pdfDamaged"
   | "unknown";
@@ -103,6 +104,7 @@ export type WatermarkErrorCode =
   | "BATCH_LIMIT"
   | "PARSE_ERROR"
   | "PROTECTED_PDF"
+  | "IMAGE_RASTER_TOO_LARGE"
   | "OUT_OF_MEMORY"
   | "UNKNOWN";
 

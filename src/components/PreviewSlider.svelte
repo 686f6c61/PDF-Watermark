@@ -1,10 +1,12 @@
 <script lang="ts">
-  import { onDestroy } from "svelte";
+  import { onDestroy, tick } from "svelte";
+  import { bitmapPixel, containBox, pointInBox, rgbaOnWhite, type Point } from "../lib/ui/color-sampling";
   import pdfWorkerUrl from "pdfjs-dist/build/pdf.worker.min.mjs?url";
   import { editor } from "../lib/state/editor.svelte";
   import { createPointerDrag, type PointerDragHandle } from "../lib/ui/pointer-drag";
   import type { FileItem, WatermarkConfig } from "../lib/watermark/types";
   import { applyTextVariables } from "../lib/watermark/text-variables";
+  import { fitPreviewScale } from "../lib/watermark/raster-limits";
   import { shouldRenderWatermark } from "../lib/watermark/preview-decision";
   import { t, type Lang } from "../i18n/t";
 
@@ -25,6 +27,133 @@
   const totalPages = $derived(file.pageCount ?? 1);
   const currentPage = $derived(editor.getPreviewPage(file.id));
   const isSingleCenter = $derived(editor.config.pattern === "single-center");
+
+  const sourceKey = $derived(`${file.id}:${currentPage}`);
+  let renderedSource = $state("");
+  let sampleSource = $state("");
+  let samplePoint: Point = $state({ x: 0.5, y: 0.5 });
+  let sampleStatus = $state("");
+  let samplingButton: HTMLButtonElement | null = $state(null);
+  let sampleTarget: HTMLButtonElement | null = $state(null);
+  let sampleMarker: Point | null = $state(null);
+  const canSample = $derived(
+    renderedSource === sourceKey && !editor.isProcessing && !editor.config.imageDataUrl,
+  );
+  const sampling = $derived(sampleSource === sourceKey && !editor.isProcessing && !editor.config.imageDataUrl);
+
+  function sampleBox() {
+    if (!originalCanvas) return null;
+    return containBox(originalCanvas.getBoundingClientRect(), originalCanvas.width, originalCanvas.height);
+  }
+
+  function showPoint(point: Point) {
+    samplePoint = point;
+    const painted = sampleBox();
+    const area = sampleTarget?.getBoundingClientRect();
+    if (!painted || !area?.width || !area.height) return;
+    sampleMarker = {
+      x: (painted.left - area.left + point.x * painted.width) / area.width * 100,
+      y: (painted.top - area.top + point.y * painted.height) / area.height * 100,
+    };
+  }
+
+  async function toggleSampler() {
+    if (sampling) {
+      await stopSampler();
+      return;
+    }
+    if (!canSample) return;
+    sampleSource = sourceKey;
+    sampleStatus = "";
+    await tick();
+    sampleTarget?.focus({ preventScroll: true });
+    showPoint({ x: 0.5, y: 0.5 });
+  }
+
+  async function stopSampler(status = "") {
+    sampleSource = "";
+    sampleStatus = status;
+    sampleMarker = null;
+    await tick();
+    samplingButton?.focus({ preventScroll: true });
+  }
+
+  function readSample(point: Point): string | null | undefined {
+    if (!sampling || !canSample || !originalCanvas) return;
+    try {
+      const px = bitmapPixel(point, originalCanvas.width, originalCanvas.height);
+      const pixel = originalCanvas.getContext("2d")?.getImageData(px.x, px.y, 1, 1).data;
+      return pixel ? rgbaOnWhite(pixel[0]!, pixel[1]!, pixel[2]!, pixel[3]!) : undefined;
+    } catch {
+      return undefined;
+    }
+  }
+
+  function applySample(point: Point) {
+    const color = readSample(point);
+    if (!color) {
+      sampleStatus = t(color === null ? "preview.sampleTransparent" : "preview.sampleUnavailable", lang);
+      return;
+    }
+    editor.updateConfig({ color });
+    void stopSampler(t("preview.sampleSelected", lang) + " " + color);
+  }
+
+  function onSampleClick(event: MouseEvent) {
+    // Assistive technology and native Enter/Space activate buttons without a pointer.
+    if (event.detail === 0) {
+      applySample(samplePoint);
+      return;
+    }
+    const box = sampleBox();
+    const point = box && pointInBox(box, event.clientX, event.clientY);
+    if (!point) {
+      sampleStatus = t("preview.sampleOutside", lang);
+      return;
+    }
+    showPoint(point);
+    applySample(point);
+  }
+
+  function onSampleMove(event: PointerEvent) {
+    if (event.pointerType === "touch") return;
+    const box = sampleBox();
+    const point = box && pointInBox(box, event.clientX, event.clientY);
+    if (point) showPoint(point);
+  }
+
+  function onSampleKey(event: KeyboardEvent) {
+    if (event.key === "Escape") {
+      event.preventDefault();
+      void stopSampler();
+      return;
+    }
+    const step = event.shiftKey ? 0.01 : 0.05;
+    let { x, y } = samplePoint;
+    if (event.key === "ArrowLeft") x -= step;
+    else if (event.key === "ArrowRight") x += step;
+    else if (event.key === "ArrowUp") y -= step;
+    else if (event.key === "ArrowDown") y += step;
+    else return;
+    event.preventDefault();
+    const point = { x: Math.max(0, Math.min(1, x)), y: Math.max(0, Math.min(1, y)) };
+    showPoint(point);
+    const color = readSample(point);
+    if (color) {
+      sampleStatus = `${t("preview.sampleCandidate", lang)} ${color}`;
+    } else {
+      sampleStatus = t(color === null ? "preview.sampleTransparent" : "preview.sampleUnavailable", lang);
+    }
+  }
+
+  // Invalidate before any async render of the next page/file.
+  $effect(() => {
+    if (sampleSource && !sampling) {
+      sampleSource = "";
+      sampleStatus = "";
+      sampleMarker = null;
+    }
+  });
 
   // Posicion actual de la marca (en porcentaje del frame). Si no hay
   // customPosition definida, la marca esta en el centro (50%, 50%).
@@ -74,10 +203,10 @@
     if (token !== renderToken) return;
     const w = img.naturalWidth;
     const h = img.naturalHeight;
-    const maxWidth = 600;
-    const scale = w > maxWidth ? maxWidth / w : 1;
-    const cw = Math.round(w * scale);
-    const ch = Math.round(h * scale);
+    const scale = fitPreviewScale(w, h, Math.min(1, 960 / w));
+    if (!scale) throw new Error(t("preview.previewError", lang));
+    const cw = Math.max(1, Math.floor(w * scale));
+    const ch = Math.max(1, Math.floor(h * scale));
     [originalCanvas, watermarkedCanvas].forEach((cv) => {
       cv.width = cw;
       cv.height = ch;
@@ -85,9 +214,9 @@
     const ctxOriginal = originalCanvas.getContext("2d")!;
     ctxOriginal.drawImage(img, 0, 0, cw, ch);
 
-    const { applyWatermarkToImage } = await import("../lib/watermark/image");
+    const { renderWatermarkedImagePreview } = await import("../lib/watermark/image");
     if (token !== renderToken) return;
-    const blob = await applyWatermarkToImage(file.file, effectiveConfig());
+    const blob = await renderWatermarkedImagePreview(file.file, effectiveConfig());
     const wmImg = new Image();
     const wmUrl = URL.createObjectURL(blob);
     try {
@@ -104,7 +233,7 @@
     }
   }
 
-  async function renderPdfPreview(token: number) {
+  async function renderPdfPreview(token: number, requestedPage: number) {
     if (!originalCanvas || !watermarkedCanvas) return;
     const pdfjs = await loadPdfjs();
     if (token !== renderToken) return;
@@ -120,12 +249,16 @@
     try {
       const originalDoc = await originalTask.promise;
       if (token !== renderToken) return;
-      const page = await originalDoc.getPage(currentPage);
-      const viewport = page.getViewport({ scale: 1.4 });
-      originalCanvas.width = viewport.width;
-      originalCanvas.height = viewport.height;
-      watermarkedCanvas.width = viewport.width;
-      watermarkedCanvas.height = viewport.height;
+      const page = await originalDoc.getPage(requestedPage);
+      if (token !== renderToken) return;
+      const base = page.getViewport({ scale: 1 });
+      const scale = fitPreviewScale(base.width, base.height, 1.4);
+      if (!scale) throw new Error(t("preview.previewError", lang));
+      const viewport = page.getViewport({ scale });
+      originalCanvas.width = Math.max(1, Math.floor(viewport.width));
+      originalCanvas.height = Math.max(1, Math.floor(viewport.height));
+      watermarkedCanvas.width = originalCanvas.width;
+      watermarkedCanvas.height = originalCanvas.height;
       await page.render({
         canvasContext: originalCanvas.getContext("2d")!,
         canvas: originalCanvas,
@@ -133,13 +266,13 @@
       }).promise;
       if (token !== renderToken) return;
 
-      if (!shouldRenderWatermark(file, currentPage)) {
+      if (!shouldRenderWatermark(file, requestedPage)) {
         paintSkippedNotice(watermarkedCanvas, originalCanvas);
         return;
       }
 
       const { applyWatermarkToPdf } = await import("../lib/watermark/pdf");
-      const wmBlob = await applyWatermarkToPdf(file.file, effectiveConfig(), [currentPage]);
+      const wmBlob = await applyWatermarkToPdf(file.file, effectiveConfig(), [requestedPage]);
       if (token !== renderToken) return;
       const wmBuffer = await wmBlob.arrayBuffer();
       wmTask = pdfjs.getDocument({
@@ -147,10 +280,14 @@
         isEvalSupported: false,
       });
       const wmDoc = await wmTask.promise;
-      const wmPage = await wmDoc.getPage(currentPage);
-      const wmViewport = wmPage.getViewport({ scale: 1.4 });
-      watermarkedCanvas.width = wmViewport.width;
-      watermarkedCanvas.height = wmViewport.height;
+      const wmPage = await wmDoc.getPage(requestedPage);
+      if (token !== renderToken) return;
+      const wmBase = wmPage.getViewport({ scale: 1 });
+      const wmScale = fitPreviewScale(wmBase.width, wmBase.height, scale);
+      if (!wmScale) throw new Error(t("preview.previewError", lang));
+      const wmViewport = wmPage.getViewport({ scale: wmScale });
+      watermarkedCanvas.width = Math.max(1, Math.floor(wmViewport.width));
+      watermarkedCanvas.height = Math.max(1, Math.floor(wmViewport.height));
       await wmPage.render({
         canvasContext: watermarkedCanvas.getContext("2d")!,
         canvas: watermarkedCanvas,
@@ -191,31 +328,51 @@
   }
 
   let renderTimer: ReturnType<typeof setTimeout> | null = null;
+  let rendering = false;
+  let queued = false;
+  let destroyed = false;
 
   function scheduleRender() {
     if (renderTimer) clearTimeout(renderTimer);
     renderTimer = setTimeout(() => {
+      renderTimer = null;
+      if (rendering) {
+        queued = true;
+        return;
+      }
       void doRender();
     }, 150);
   }
 
   async function doRender() {
+    if (destroyed) return;
+    rendering = true;
+    const requestedSource = sourceKey;
+    const requestedPage = currentPage;
+    renderedSource = "";
     isReady = false;
     errorMessage = null;
     renderToken += 1;
     const myToken = renderToken;
     try {
       if (isPdf) {
-        await renderPdfPreview(myToken);
+        await renderPdfPreview(myToken, requestedPage);
       } else {
         await renderImagePreview(myToken);
       }
       if (myToken === renderToken) {
         isReady = true;
+        renderedSource = requestedSource;
       }
     } catch (err) {
       if (myToken === renderToken) {
         errorMessage = err instanceof Error ? err.message : t("preview.previewError", lang);
+      }
+    } finally {
+      rendering = false;
+      if (queued) {
+        queued = false;
+        void doRender();
       }
     }
   }
@@ -339,6 +496,8 @@
     watermarkDragHandle?.dispose();
     watermarkDragHandle = null;
     if (renderTimer) clearTimeout(renderTimer);
+    destroyed = true;
+    renderToken += 1;
   });
 
   function onDividerKey(event: KeyboardEvent) {
@@ -359,6 +518,8 @@
   }
 </script>
 
+<svelte:window onresize={() => { if (sampling) showPoint(samplePoint); }} />
+
 <section class="preview" aria-label={t("preview.ariaLabel", lang)}>
   {#if isPdf && totalPages > 1}
     <div class="pagination">
@@ -372,51 +533,74 @@
     </div>
   {/if}
 
-  <div class="frame" bind:this={containerEl}>
-    <div class="layer original" style:clip-path={`inset(0 ${100 - dividerPercent}% 0 0)`}>
+  {#if !editor.config.imageDataUrl}
+    <div class="sampler-tools">
+      <button type="button" class="brut-btn small sampler-toggle" bind:this={samplingButton}
+        aria-pressed={sampling} disabled={!sampling && !canSample} onclick={toggleSampler}>
+        {t("preview.sampleColor", lang)}
+      </button>
+      {#if sampling}<p id="sample-instructions">{t("preview.sampleInstructions", lang)}</p>{/if}
+      <p class="sample-status" role="status">{sampleStatus}</p>
+    </div>
+  {/if}
+
+  <div class="frame" class:sampling bind:this={containerEl}>
+    <div class="layer original" style:clip-path={sampling ? "none" : `inset(0 ${100 - dividerPercent}% 0 0)`}>
       <canvas bind:this={originalCanvas}></canvas>
     </div>
     <div class="layer watermarked" style:clip-path={`inset(0 0 0 ${dividerPercent}%)`}>
       <canvas bind:this={watermarkedCanvas}></canvas>
     </div>
 
-    <span class="tag tag-left">{t("preview.tagOriginal", lang)}</span>
-    <span class="tag tag-right">{t("preview.tagWatermarked", lang)}</span>
+    {#if !sampling}
+      <span class="tag tag-left">{t("preview.tagOriginal", lang)}</span>
+      <span class="tag tag-right">{t("preview.tagWatermarked", lang)}</span>
 
-    <button
-      class="divider"
-      type="button"
-      style:left={`${dividerPercent}%`}
-      role="slider"
-      aria-label={t("preview.dividerAria", lang)}
-      aria-valuemin="0"
-      aria-valuemax="100"
-      aria-valuenow={Math.round(dividerPercent)}
-      onpointerdown={startDrag}
-      onkeydown={onDividerKey}
-      tabindex="0"
-    >
-      <span class="handle" aria-hidden="true"></span>
-    </button>
-
-    {#if isSingleCenter}
       <button
-        class="watermark-handle"
+        class="divider"
         type="button"
-        style:left={`${markPercent.x}%`}
-        style:top={`${markPercent.y}%`}
-        aria-label={t("preview.dragHandleAria", lang)}
-        onpointerdown={startWatermarkDrag}
-        onkeydown={onWatermarkKey}
+        style:left={`${dividerPercent}%`}
+        role="slider"
+        aria-label={t("preview.dividerAria", lang)}
+        aria-valuemin="0"
+        aria-valuemax="100"
+        aria-valuenow={Math.round(dividerPercent)}
+        onpointerdown={startDrag}
+        onkeydown={onDividerKey}
+        tabindex="0"
       >
-        <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
-          <polyline points="5 9 2 12 5 15" />
-          <polyline points="9 5 12 2 15 5" />
-          <polyline points="15 19 12 22 9 19" />
-          <polyline points="19 9 22 12 19 15" />
-          <line x1="2" y1="12" x2="22" y2="12" />
-          <line x1="12" y1="2" x2="12" y2="22" />
-        </svg>
+        <span class="handle" aria-hidden="true"></span>
+      </button>
+
+      {#if isSingleCenter}
+        <button
+          class="watermark-handle"
+          type="button"
+          style:left={`${markPercent.x}%`}
+          style:top={`${markPercent.y}%`}
+          aria-label={t("preview.dragHandleAria", lang)}
+          onpointerdown={startWatermarkDrag}
+          onkeydown={onWatermarkKey}
+        >
+          <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+            <polyline points="5 9 2 12 5 15" />
+            <polyline points="9 5 12 2 15 5" />
+            <polyline points="15 19 12 22 9 19" />
+            <polyline points="19 9 22 12 19 15" />
+            <line x1="2" y1="12" x2="22" y2="12" />
+            <line x1="12" y1="2" x2="12" y2="22" />
+          </svg>
+        </button>
+      {/if}
+
+    {:else}
+      <button type="button" class="sample-target" aria-label={t("preview.sampleTarget", lang)}
+        aria-describedby="sample-instructions" bind:this={sampleTarget}
+        onclick={onSampleClick} onpointermove={onSampleMove} onkeydown={onSampleKey}>
+        {#if sampleMarker}
+          <span class="sample-marker" aria-hidden="true"
+            style:left={sampleMarker.x + "%"} style:top={sampleMarker.y + "%"}></span>
+        {/if}
       </button>
     {/if}
 
@@ -481,9 +665,25 @@
     justify-content: center;
   }
   .layer canvas {
-    max-width: 100%;
-    max-height: 100%;
+    width: 100%;
+    height: 100%;
     object-fit: contain;
+  }
+  .sampler-tools { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-2); }
+  .sampler-tools p { margin: 0; font-size: var(--text-small); }
+  .sample-status:empty { position: absolute; }
+  .sampler-toggle { min-height: 40px; }
+  .sampler-toggle[aria-pressed="true"] { background: var(--accent-lime); }
+  .sampling .watermarked { visibility: hidden; }
+  .sample-target {
+    position: absolute; inset: 0; z-index: 3; background: transparent;
+    border: 0; cursor: crosshair;
+  }
+  .sample-target:focus-visible { outline: 3px solid var(--ink); outline-offset: -4px; }
+  .sample-marker {
+    position: absolute; display: block; width: 21px; height: 21px;
+    transform: translate(-50%, -50%); border: 2px solid #fff; outline: 2px solid #000;
+    border-radius: 50%; pointer-events: none;
   }
   .tag {
     position: absolute;

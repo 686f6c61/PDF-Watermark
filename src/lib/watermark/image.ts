@@ -34,6 +34,8 @@ import {
   type WatermarkConfig,
 } from "./types";
 
+import { canAllocateOutputRaster, fitPreviewScale } from "./raster-limits";
+
 const FONT_STACK: Record<FontFamily, string> = {
   sans: "'Space Grotesk', ui-sans-serif, system-ui, sans-serif",
   serif: "ui-serif, Georgia, 'Times New Roman', serif",
@@ -107,9 +109,19 @@ async function canvasToBlob(canvas: CanvasLike, mime: string, quality: number): 
   });
 }
 
-export async function applyWatermarkToImage(
+export function applyWatermarkToImage(file: File, config: WatermarkConfig): Promise<Blob> {
+  return renderWatermarkedImage(file, config, false);
+}
+
+/** Render the same positions and font sizes without allocating a full export. */
+export function renderWatermarkedImagePreview(file: File, config: WatermarkConfig): Promise<Blob> {
+  return renderWatermarkedImage(file, config, true);
+}
+
+async function renderWatermarkedImage(
   file: File,
   config: WatermarkConfig,
+  preview: boolean,
 ): Promise<Blob> {
   const mime = detectMimeFromFile(file);
   const objectUrl = URL.createObjectURL(file);
@@ -128,8 +140,13 @@ export async function applyWatermarkToImage(
     if (width === 0 || height === 0) {
       throw new WatermarkError("PARSE_ERROR", "La imagen no tiene dimensiones válidas");
     }
-    const canvas = createCanvas(width, height);
+    if (!preview && !canAllocateOutputRaster(width, height)) {
+      throw new WatermarkError("IMAGE_RASTER_TOO_LARGE", "Image dimensions exceed the canvas budget");
+    }
+    const scale = preview ? fitPreviewScale(width, height, Math.min(1, 960 / width)) : 1;
+    const canvas = createCanvas(Math.max(1, Math.floor(width * scale)), Math.max(1, Math.floor(height * scale)));
     const ctx = getContext(canvas);
+    if (preview) ctx.scale(canvas.width / width, canvas.height / height);
     ctx.drawImage(img, 0, 0, width, height);
 
     // Tamaño efectivo para esta imagen: con relativeSize el fontSize del
@@ -202,7 +219,7 @@ export async function applyWatermarkToImage(
     }
 
     const quality = mime === "image/jpeg" ? 0.92 : 1;
-    return await canvasToBlob(canvas, mime, quality);
+    return await canvasToBlob(canvas, preview ? "image/png" : mime, quality);
   } catch (err) {
     if (err instanceof WatermarkError) throw err;
     throw new WatermarkError("UNKNOWN", "Fallo aplicando la marca de agua a la imagen", err);

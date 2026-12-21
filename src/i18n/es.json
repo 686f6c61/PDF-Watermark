@@ -82,6 +82,8 @@
     "confirmRemoveAll": "¿Quitar todos los archivos de la lista? Esta acción no se puede deshacer."
   },
   "controls": {
+    "colorHex": "Color HEX",
+    "colorHexInvalid": "Introduce 3 o 6 dígitos hexadecimales (por ejemplo, #F60 o #FF6600). Se mantiene el último color válido.",
     "ariaLabel": "Configuración de la marca de agua",
     "title": "Configuración",
     "modeText": "Texto",
@@ -158,6 +160,14 @@
     "delete": "Borrar"
   },
   "preview": {
+    "sampleColor": "Tomar color del original",
+    "sampleTarget": "Cuentagotas del documento original",
+    "sampleInstructions": "Pulsa sobre la página o imagen, o mueve el cursor con las flechas y confirma con Intro. Esc cancela.",
+    "sampleCandidate": "Color bajo el cursor:",
+    "sampleSelected": "Color seleccionado:",
+    "sampleTransparent": "El píxel es transparente. Prueba otro punto.",
+    "sampleOutside": "Ese punto está fuera del documento. Prueba dentro de la página o imagen.",
+    "sampleUnavailable": "No se puede leer el color en este momento.",
     "ariaLabel": "Vista previa del archivo activo",
     "tagOriginal": "Original",
     "tagWatermarked": "Con marca",
@@ -203,6 +213,7 @@
     "limitBatch": "No se pueden añadir más archivos (límite de 50)",
     "formatRejected": "Formato no admitido. Se aceptan PDF, PNG, JPG, JPEG y WebP.",
     "fileTooLarge": "El archivo supera el límite de 200 MB",
+    "imageDimensionsTooLarge": "La imagen supera 64 megapíxeles o 16.384 píxeles por lado. Reduce sus dimensiones y vuelve a probar.",
     "pdfProtected": "El PDF está protegido por contraseña y no puede procesarse sin desbloquearlo primero",
     "pdfDamaged": "El PDF parece dañado o ilegible",
     "imageInvalid": "Imagen no válida",

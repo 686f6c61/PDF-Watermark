@@ -265,7 +265,8 @@
     .editor {
       flex-direction: column;
     }
-    .left-col {
+    .left-col,
+    .center-col {
       width: 100%;
     }
     .action-bar {

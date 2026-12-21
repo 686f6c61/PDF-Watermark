@@ -7,6 +7,12 @@ El versionado sigue [Semantic Versioning](https://semver.org/lang/es/).
 
 ---
 
+## [1.4.0] - 2026-12-21
+
+- Cuentagotas del documento: toma colores de la página PDF o imagen original con ratón, tacto o teclado sin acceder a la pantalla ni enviar el archivo. Respeta las bandas de la vista previa y la transparencia.
+- Campo HEX editable con formatos de 3 y 6 dígitos; una entrada inválida conserva el último color válido.
+- Limita la memoria del lienzo de vista previa y evita reservar un lienzo desmesurado en la exportación de imágenes. Una exportación admitida conserva sus dimensiones originales.
+
 ## [1.3.1] - 2026-12-21
 
 - Actualiza Astro, Svelte, PDF.js y el resto de la cadena de compilación a versiones actuales y Node 26.
